@@ -21,6 +21,7 @@ def get_suggestion(suggestion_id: str, store: Store) -> dict[str, Any]:
 
 
 @router.post("/suggestions/{suggestion_id}/approve")
-def approve_suggestion(suggestion_id: str, body: ApprovalIn, store: Store) -> dict[str, Any]:
+def approve_suggestion(suggestion_id: str, store: Store, body: ApprovalIn | None = None) -> dict[str, Any]:
+    body = body or ApprovalIn()  # approving without changes needs no body
     changes = [c.model_dump(exclude_unset=True) for c in body.columns]
     return suggestions.approve(store, suggestion_id, changes=changes, approved_by=body.approved_by)

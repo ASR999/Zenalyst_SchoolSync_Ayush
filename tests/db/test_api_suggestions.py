@@ -64,6 +64,13 @@ def test_leading_zeros_need_a_person_who_can_accept_them(gv, add_dataset):
     assert detail["decision"] == "approved"
 
 
+def test_approval_without_a_body(gv, add_dataset):
+    ds = add_dataset("green_valley", [{"Roll": "0001"}])
+    res = gv.suggest(ds, [col("Roll", "student_id", "integer", pid=True)])
+    r = gv.http.post(f"/v1/tenants/green_valley/suggestions/{res['suggestion_id']}/approve", headers=gv.headers)
+    assert r.status_code == 200 and r.json()["decision"] == "approved"
+
+
 def test_approval_with_changes_is_checked_again_and_saved(gv, add_dataset):
     ds = add_dataset("green_valley", [{"Roll": "0001", "Sec": "A"}, {"Roll": "0001", "Sec": "B"}])
     res = gv.suggest(ds, [col("Roll", "student_id", "integer", pid=True), col("Sec", "section")])
