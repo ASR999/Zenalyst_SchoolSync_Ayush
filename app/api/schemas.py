@@ -15,7 +15,6 @@ from app.rules.design import COLUMN_TYPES, MEANINGS
 Meaning = Literal[MEANINGS]  # type: ignore[valid-type]
 ColumnType = Literal[COLUMN_TYPES]  # type: ignore[valid-type]
 DATASET_PATTERN = r"^[a-z][a-z0-9_]{0,62}$"
-MAX_INT = 2**31 - 1  # versions are PostgreSQL integers
 
 
 class ColumnIn(BaseModel):

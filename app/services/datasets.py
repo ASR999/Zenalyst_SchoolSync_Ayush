@@ -1,0 +1,43 @@
+"""Finding a dataset and its versions, the way every dataset endpoint does it."""
+from __future__ import annotations
+
+from app.db.store import Dataset, TenantStore, VersionRecord
+from app.errors import not_found
+
+MAX_VERSION = 2**31 - 1  # versions are PostgreSQL integers
+
+
+def find_dataset(store: TenantStore, name: str) -> Dataset | None:
+    """The dataset's registry entry, or None if no version was ever saved.
+
+    404 if the school group has no raw rows for it: by the contract, a dataset exists when it has
+    at least one raw row.
+    """
+    if not store.has_raw_rows(name):
+        raise not_found(f"There are no raw rows for dataset {name!r}.")
+    return store.find_dataset(name)
+
+
+def find_version(store: TenantStore, name: str, number: int) -> tuple[Dataset, VersionRecord]:
+    dataset = find_dataset(store, name)
+    version = store.get_version(dataset, number) if dataset and 1 <= number <= MAX_VERSION else None
+    if dataset is None or version is None:
+        raise not_found(f"Dataset {name!r} has no version {number}.")
+    return dataset, version
+
+
+def list_versions(store: TenantStore, name: str) -> dict:
+    dataset = find_dataset(store, name)
+    versions = store.list_versions(dataset) if dataset else []
+    return {"dataset": name, "versions": [v.summary() for v in versions]}
+
+
+def version_detail(store: TenantStore, name: str, number: int) -> dict:
+    _, version = find_version(store, name, number)
+    return {
+        "dataset": name,
+        "version": version.number,
+        "change_type": version.change_type,
+        "columns": [c.to_dict() for c in version.design],
+        "created_at": version.created_at,
+    }

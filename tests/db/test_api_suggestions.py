@@ -78,7 +78,7 @@ def test_approval_is_refused_while_data_checks_fail_and_nothing_is_saved(gv, add
     assert body["type"].endswith("data_checks_failed") and "id_unique" in body["detail"]
     assert body["result"]["decision"] == "needs_review"
     assert not by_check(body["result"], "id_unique")["passed"]
-    assert gv.get(f"/datasets/{ds}/versions").status_code in (200, 404)  # versions API arrives later
+    assert gv.get(f"/datasets/{ds}/versions").json()["versions"] == []
     assert gv.get(f"/suggestions/{res['suggestion_id']}").json() == res
 
 
