@@ -6,6 +6,10 @@ requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 addopts = "-ra"
+filterwarnings = [
+    # Starlette's TestClient still works with httpx, which the public tests also use.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 
 [tool.ruff]
 line-length = 120
