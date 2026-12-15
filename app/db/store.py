@@ -86,8 +86,13 @@ class TenantStore:
         return dataset
 
     def lock_dataset(self, dataset: Dataset) -> None:
-        """Held until commit: serialises version numbering and switching for this dataset."""
-        self.conn.execute("SELECT 1 FROM registry.datasets WHERE id = %s AND tenant_id = %s FOR UPDATE",
+        """Held until commit: serialises version numbering and switching for this dataset.
+
+        FOR NO KEY UPDATE, not FOR UPDATE: inserting a suggestion or job takes a KEY SHARE lock on
+        this row through its foreign key, and FOR UPDATE would conflict with that, so two requests
+        that had each inserted one would deadlock waiting for each other.
+        """
+        self.conn.execute("SELECT 1 FROM registry.datasets WHERE id = %s AND tenant_id = %s FOR NO KEY UPDATE",
                           [dataset.id, self.tenant])
 
     def gather_facts(self, dataset: Dataset, design: Design, record_failures_for: UUID | None = None) -> TableFacts:

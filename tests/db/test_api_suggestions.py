@@ -26,19 +26,25 @@ def test_the_same_design_twice_is_one_version(gv, add_dataset):
     assert again["change_type"] is None
 
 
-def test_simultaneous_first_suggestions_make_one_version(gv, add_dataset):
-    ds = add_dataset("green_valley", [{"Code": "A"}])
-    results = []
+def test_simultaneous_suggestions_make_one_version_without_deadlock(gv, add_dataset):
+    # Enough rows that the checks take a moment, so the submissions overlap.
+    ds = add_dataset("green_valley", [{"Code": f"S{i}"} for i in range(20000)])
+    gv.suggest(ds, [col("Code", "student_id", pid=True), col("Ghost", "other")])  # registers the dataset
+    results, errors = [], []
 
     def submit():
-        results.append(gv.suggest(ds, [col("Code", "student_id", pid=True)]))
+        try:
+            results.append(gv.suggest(ds, [col("Code", "student_id", pid=True)]))
+        except AssertionError as e:
+            errors.append(str(e))
 
-    threads = [threading.Thread(target=submit) for _ in range(4)]
+    threads = [threading.Thread(target=submit) for _ in range(8)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert {r["version"] for r in results} == {1}
+    assert not errors
+    assert len(results) == 8 and {r["version"] for r in results} == {1}
 
 
 def test_a_missing_column_is_rejected_with_201(gv, add_dataset):
