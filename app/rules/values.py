@@ -31,29 +31,32 @@ MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "
 
 @dataclass(frozen=True)
 class DateFormat:
-    """A date format: a pattern with three groups, and which part each group holds."""
+    """A date format. Every format has a fixed width, so each part sits at a fixed position."""
 
-    pattern: str
-    parts: tuple[str, str, str]  # each is "day", "month" or "year", in group order
-    month_by_name: bool = False
+    layout: str   # e.g. "DD/MM/YYYY": DD is the day, MM or Mon the month, YYYY the year
+    pattern: str  # the exact shape a value must have
     # Day and month are both two-digit numbers, so a value may also be a date read the other way.
     may_be_ambiguous: bool = False
+
+    @property
+    def month_by_name(self) -> bool:
+        return "Mon" in self.layout
+
+    def position(self, part: str) -> tuple[int, int]:
+        """1-based start and length of "day", "month" or "year" in a value of this format."""
+        token = {"day": "DD", "year": "YYYY", "month": "Mon" if self.month_by_name else "MM"}[part]
+        return self.layout.index(token) + 1, len(token)
 
 
 _MONTH_NAMES = "|".join(MONTH_ABBREVIATIONS)
 
 # A value must match its format exactly (two-digit day and month, four-digit year) and be a
 # real calendar date.
-DATE_FORMATS: dict[str, DateFormat] = {
-    "DD/MM/YYYY": DateFormat(r"^([0-9]{2})/([0-9]{2})/([0-9]{4})$", ("day", "month", "year"),
-                             may_be_ambiguous=True),
-    "MM/DD/YYYY": DateFormat(r"^([0-9]{2})/([0-9]{2})/([0-9]{4})$", ("month", "day", "year"),
-                             may_be_ambiguous=True),
-    "DD-MM-YYYY": DateFormat(r"^([0-9]{2})-([0-9]{2})-([0-9]{4})$", ("day", "month", "year"),
-                             may_be_ambiguous=True),
-    "MM-DD-YYYY": DateFormat(r"^([0-9]{2})-([0-9]{2})-([0-9]{4})$", ("month", "day", "year"),
-                             may_be_ambiguous=True),
-    "YYYY-MM-DD": DateFormat(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$", ("year", "month", "day")),
-    "DD-Mon-YYYY": DateFormat(rf"^([0-9]{{2}})-({_MONTH_NAMES})-([0-9]{{4}})$", ("day", "month", "year"),
-                              month_by_name=True),
-}
+DATE_FORMATS: dict[str, DateFormat] = {f.layout: f for f in (
+    DateFormat("DD/MM/YYYY", r"^[0-9]{2}/[0-9]{2}/[0-9]{4}$", may_be_ambiguous=True),
+    DateFormat("MM/DD/YYYY", r"^[0-9]{2}/[0-9]{2}/[0-9]{4}$", may_be_ambiguous=True),
+    DateFormat("DD-MM-YYYY", r"^[0-9]{2}-[0-9]{2}-[0-9]{4}$", may_be_ambiguous=True),
+    DateFormat("MM-DD-YYYY", r"^[0-9]{2}-[0-9]{2}-[0-9]{4}$", may_be_ambiguous=True),
+    DateFormat("YYYY-MM-DD", r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+    DateFormat("DD-Mon-YYYY", rf"^[0-9]{{2}}-({_MONTH_NAMES})-[0-9]{{4}}$"),
+)}

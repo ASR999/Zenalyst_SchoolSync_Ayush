@@ -66,6 +66,21 @@ def test_date_formats_refuse_other_shapes(fmt, value):
     assert not re.search(DATE_FORMATS[fmt].pattern, value)
 
 
+@pytest.mark.parametrize(("fmt", "value", "day", "month", "year"), [
+    ("DD/MM/YYYY", "15/06/2026", "15", "06", "2026"),
+    ("MM/DD/YYYY", "06/15/2026", "15", "06", "2026"),
+    ("DD-MM-YYYY", "15-06-2026", "15", "06", "2026"),
+    ("MM-DD-YYYY", "06-15-2026", "15", "06", "2026"),
+    ("YYYY-MM-DD", "2026-06-15", "15", "06", "2026"),
+    ("DD-Mon-YYYY", "05-Jul-2026", "05", "Jul", "2026"),
+])
+def test_each_part_of_a_date_sits_at_a_fixed_position(fmt, value, day, month, year):
+    def part(name):
+        start, length = DATE_FORMATS[fmt].position(name)
+        return value[start - 1:start - 1 + length]
+    assert (part("day"), part("month"), part("year")) == (day, month, year)
+
+
 def test_only_numeric_day_month_formats_can_be_ambiguous():
     assert {f for f, d in DATE_FORMATS.items() if d.may_be_ambiguous} == {
         "DD/MM/YYYY", "MM/DD/YYYY", "DD-MM-YYYY", "MM-DD-YYYY"}
