@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.middleware import RequestContextMiddleware
+from app.api.routes import suggestions
 from app.config import Settings
 from app.db.pool import open_pool
 from app.errors import install_error_handlers
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None, tenant_keys: TenantKeys | None 
     app.state.settings = settings
     app.add_middleware(RequestContextMiddleware, tenant_keys=tenant_keys)
     install_error_handlers(app)
+    app.include_router(suggestions.router)
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:

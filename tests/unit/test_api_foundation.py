@@ -4,11 +4,10 @@ import logging
 from pathlib import Path
 
 import pytest
-from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from app.api.deps import current_tenant
+from app.api.deps import Tenant
 from app.config import Settings
 from app.errors import PROBLEM_MEDIA_TYPE, conflict
 from app.logging import JsonFormatter
@@ -29,19 +28,19 @@ def client():
     app = create_app(settings, TenantKeys(KEYS))
 
     @app.get("/v1/tenants/{tenant}/whoami")
-    def whoami(tenant: str = Depends(current_tenant)):
+    def whoami(tenant: Tenant):
         return {"tenant": tenant}
 
     @app.post("/v1/tenants/{tenant}/echo")
-    def echo(body: Body, tenant: str = Depends(current_tenant)):
+    def echo(body: Body, tenant: Tenant):
         return body
 
     @app.get("/v1/tenants/{tenant}/boom")
-    def boom(tenant: str = Depends(current_tenant)):
+    def boom(tenant: Tenant):
         raise RuntimeError("secret internals")
 
     @app.get("/v1/tenants/{tenant}/busy")
-    def busy(tenant: str = Depends(current_tenant)):
+    def busy(tenant: Tenant):
         raise conflict("not_built", "Not built", "Build version 1 first.")
 
     # No `with`: the lifespan (which opens the database pool) does not run.

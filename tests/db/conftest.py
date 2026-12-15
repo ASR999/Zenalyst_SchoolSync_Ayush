@@ -13,9 +13,12 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from app.config import REPO_ROOT
+from app.config import REPO_ROOT, Settings
+from app.main import create_app
+from tests.db.helpers import Client
 
 
 @pytest.fixture(scope="session")
@@ -61,3 +64,23 @@ def add_dataset(database_url: str):
         return name
 
     return add
+
+
+@pytest.fixture(scope="session")
+def app_client(database_url: str) -> Iterator[TestClient]:
+    """The real app (middleware, routes, pool, worker) on the test database."""
+    settings = Settings(database_url=database_url, tenants_file=REPO_ROOT / "seed" / "tenants.json",
+                        host="127.0.0.1", port=0, log_level="WARNING", build_workers=2, db_pool_size=8,
+                        retired_build_grace_seconds=0)
+    with TestClient(create_app(settings), raise_server_exceptions=False) as http:
+        yield http
+
+
+@pytest.fixture
+def gv(app_client) -> Client:
+    return Client(app_client, "green_valley")
+
+
+@pytest.fixture
+def sr(app_client) -> Client:
+    return Client(app_client, "sunrise")

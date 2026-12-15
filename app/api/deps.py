@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Annotated
 
 import psycopg
-from fastapi import Request
+from fastapi import Depends, Request
+
+from app.db.store import TenantStore
 
 
 def current_tenant(request: Request) -> str:
@@ -20,3 +23,14 @@ def connection(request: Request) -> Iterator[psycopg.Connection]:
     """A pooled connection for this request: committed if the request succeeds, rolled back if not."""
     with request.app.state.pool.connection() as conn:
         yield conn
+
+
+Tenant = Annotated[str, Depends(current_tenant)]
+
+
+def tenant_store(tenant: Tenant, conn: Annotated[psycopg.Connection, Depends(connection)]) -> TenantStore:
+    """The only way a route reaches the database: a store bound to the request's school group."""
+    return TenantStore(conn, tenant)
+
+
+Store = Annotated[TenantStore, Depends(tenant_store)]
