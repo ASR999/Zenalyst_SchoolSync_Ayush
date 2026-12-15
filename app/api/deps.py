@@ -20,7 +20,11 @@ def current_tenant(request: Request) -> str:
 
 
 def connection(request: Request) -> Iterator[psycopg.Connection]:
-    """A pooled connection for this request: committed if the request succeeds, rolled back if not."""
+    """A pooled connection for this request: committed if the request succeeds, rolled back if not.
+
+    Used with scope="function" (below), so the commit happens before the response is sent: a client
+    told "saved" can rely on it, and its next request sees the change.
+    """
     with request.app.state.pool.connection() as conn:
         yield conn
 
@@ -28,7 +32,10 @@ def connection(request: Request) -> Iterator[psycopg.Connection]:
 Tenant = Annotated[str, Depends(current_tenant)]
 
 
-def tenant_store(tenant: Tenant, conn: Annotated[psycopg.Connection, Depends(connection)]) -> TenantStore:
+Connection = Annotated[psycopg.Connection, Depends(connection, scope="function")]
+
+
+def tenant_store(tenant: Tenant, conn: Connection) -> TenantStore:
     """The only way a route reaches the database: a store bound to the request's school group."""
     return TenantStore(conn, tenant)
 
