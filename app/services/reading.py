@@ -64,4 +64,6 @@ def _decode(cursor: str, version: int | None, shape: tuple[type, ...]) -> tuple[
 
 
 def _is(value: Any, kind: type) -> bool:
+    if isinstance(value, str) and "\x00" in value:
+        return False
     return isinstance(value, kind) and not isinstance(value, bool)

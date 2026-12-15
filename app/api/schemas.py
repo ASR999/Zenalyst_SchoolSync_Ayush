@@ -6,9 +6,9 @@ after a person's changes are merged in.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import AfterValidator, BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from app.rules.design import COLUMN_TYPES, MEANINGS
 
@@ -17,19 +17,29 @@ ColumnType = Literal[COLUMN_TYPES]  # type: ignore[valid-type]
 DATASET_PATTERN = r"^[a-z][a-z0-9_]{0,62}$"
 
 
+def _no_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
+# Text from a client. PostgreSQL text cannot hold NUL, so it is refused here with a clear 422.
+Text = Annotated[StrictStr, AfterValidator(_no_nul)]
+
+
 class ColumnIn(BaseModel):
-    source_name: StrictStr = Field(min_length=1, max_length=200)
+    source_name: Text = Field(min_length=1, max_length=200)
     meaning: Meaning
     type: ColumnType
-    format: StrictStr | None = None
+    format: Text | None = None
     can_be_empty: StrictBool
     part_of_id: StrictBool
-    empty_values: list[StrictStr] = Field(default_factory=list)
+    empty_values: list[Text] = Field(default_factory=list)
     confidence: StrictFloat | StrictInt | None = Field(default=None, ge=0, le=1)
 
 
 class SuggestionIn(BaseModel):
-    tenant_id: StrictStr | None = None
+    tenant_id: Text | None = None
     dataset: StrictStr = Field(pattern=DATASET_PATTERN)
     columns: list[ColumnIn] = Field(min_length=1)
 
@@ -37,17 +47,17 @@ class SuggestionIn(BaseModel):
 class ColumnChange(BaseModel):
     """A person's change to one column. Only the fields given change."""
 
-    source_name: StrictStr
+    source_name: Text
     meaning: Meaning | None = None
     type: ColumnType | None = None
-    format: StrictStr | None = None
+    format: Text | None = None
     can_be_empty: StrictBool | None = None
     part_of_id: StrictBool | None = None
-    empty_values: list[StrictStr] | None = None
+    empty_values: list[Text] | None = None
 
 
 class ApprovalIn(BaseModel):
-    approved_by: StrictStr | None = None
+    approved_by: Text | None = None
     columns: list[ColumnChange] = Field(default_factory=list)
 
 
@@ -56,7 +66,7 @@ class BuildIn(BaseModel):
 
 
 class JoinSide(BaseModel):
-    dataset: StrictStr
+    dataset: Text
     column: Meaning
     version: StrictInt | None = None
 

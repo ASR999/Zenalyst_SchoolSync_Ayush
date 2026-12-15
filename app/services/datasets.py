@@ -13,7 +13,7 @@ def find_dataset(store: TenantStore, name: str) -> Dataset | None:
     404 if the school group has no raw rows for it: by the contract, a dataset exists when it has
     at least one raw row.
     """
-    if not store.has_raw_rows(name):
+    if "\x00" in name or not store.has_raw_rows(name):  # no dataset name can hold NUL
         raise not_found(f"There are no raw rows for dataset {name!r}.")
     return store.find_dataset(name)
 
