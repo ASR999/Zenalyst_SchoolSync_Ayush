@@ -44,11 +44,12 @@ def version_detail(store: TenantStore, name: str, number: int) -> dict:
 
 
 def version_to_read(store: TenantStore, name: str, number: int | None) -> VersionRecord:
-    """The version asked for, or else the highest version with a completed build (409 if none)."""
+    """The version asked for; or else the active version, if one was activated; or else the highest
+    version with a completed build. 409 if there is none."""
     if number is not None:
         return find_version(store, name, number)[1]
     dataset = find_dataset(store, name)
-    version = store.latest_built_version(dataset) if dataset else None
+    version = (store.active_version(dataset) or store.latest_built_version(dataset)) if dataset else None
     if version is None:
         raise conflict("not_built", "Not built",
                        f"Dataset {name!r} has no built version yet. Start one with POST "

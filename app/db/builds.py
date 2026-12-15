@@ -68,7 +68,7 @@ def _build(cur: psycopg.Cursor, tenant: str, dataset: str, version_id: int, desi
                            [version_id]).fetchone()[0]
 
     _stage(cur, tenant, dataset, design)
-    received = cur.execute(sql.SQL("SELECT count(*) FROM {}").format(STAGE)).fetchone()[0]
+    received, raw_max_id = cur.execute(sql.SQL("SELECT count(*), max(raw_id) FROM {}").format(STAGE)).fetchone()
     if on_received:
         on_received(received)
 
@@ -82,7 +82,7 @@ def _build(cur: psycopg.Cursor, tenant: str, dataset: str, version_id: int, desi
     cur.execute("UPDATE registry.builds SET status = 'retired', retired_at = now() "
                 "WHERE version_id = %s AND status = 'current'", [version_id])
     cur.execute("UPDATE registry.builds SET status = 'current', rows_received = %s, rows_loaded = %s, "
-                "rows_rejected = %s WHERE id = %s", [received, loaded, rejected, build_id])
+                "rows_rejected = %s, raw_max_id = %s WHERE id = %s", [received, loaded, rejected, raw_max_id, build_id])
     return BuildResult(build_id, received, loaded, rejected)
 
 

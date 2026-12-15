@@ -185,6 +185,45 @@ class TenantStore:
             ORDER BY v.version DESC LIMIT 1"""), [dataset.id, self.tenant])
         return rows[0] if rows else None
 
+    def build_is_stale(self, dataset: Dataset, build_id: int) -> bool:
+        """The raw rows changed since this build read them (a file arrived or was replaced)."""
+        row = self.conn.execute("""
+            SELECT (b.rows_received, b.raw_max_id) IS DISTINCT FROM
+                   (SELECT (count(*)::int, max(r.id)) FROM raw_records r WHERE r.tenant_id = %s AND r.dataset = %s)
+            FROM registry.builds b WHERE b.id = %s
+        """, [self.tenant, dataset.name, build_id]).fetchone()
+        return row[0]
+
+    # ------------------------------------------------------------------ the active version
+
+    def active_version(self, dataset: Dataset) -> VersionRecord | None:
+        rows = self._versions(_VERSIONS + sql.SQL(" AND v.id = d.active_version_id"), [dataset.id, self.tenant])
+        return rows[0] if rows else None
+
+    def version_by_id(self, dataset: Dataset, version_id: int) -> VersionRecord | None:
+        rows = self._versions(_VERSIONS + sql.SQL(" AND v.id = %s"), [dataset.id, self.tenant, version_id])
+        return rows[0] if rows else None
+
+    def previously_active(self, dataset: Dataset, version: VersionRecord) -> int | None:
+        """The version that was active before `version` became active (its id), if any."""
+        row = self.conn.execute("""
+            SELECT a.previous_version_id FROM registry.activations a
+            JOIN registry.datasets d ON d.id = a.dataset_id
+            WHERE a.dataset_id = %s AND d.tenant_id = %s AND a.version_id = %s
+            ORDER BY a.id DESC LIMIT 1
+        """, [dataset.id, self.tenant, version.id]).fetchone()
+        return row[0] if row else None
+
+    def switch_active(self, dataset: Dataset, version: VersionRecord, previous: VersionRecord | None,
+                      action: str) -> None:
+        """Point readers at `version`. The caller holds the dataset lock; readers see the switch at commit."""
+        self.conn.execute("UPDATE registry.datasets SET active_version_id = %s WHERE id = %s AND tenant_id = %s",
+                          [version.id, dataset.id, self.tenant])
+        self.conn.execute("""
+            INSERT INTO registry.activations (dataset_id, version_id, previous_version_id, action)
+            VALUES (%s, %s, %s, %s)
+        """, [dataset.id, version.id, previous.id if previous else None, action])
+
     # ------------------------------------------------------------------ build jobs
 
     def create_job(self, dataset: Dataset, version: VersionRecord) -> UUID:

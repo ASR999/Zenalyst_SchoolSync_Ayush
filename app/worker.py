@@ -15,6 +15,7 @@ import psycopg
 from app.config import Settings
 from app.db import builds, jobs
 from app.logging import tenant_var
+from app.rules.design import Design
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,14 @@ class BuildWorkers:
         self._wake.set()
         for thread in self._threads:
             thread.join(timeout)
+
+    def build_now(self, *, tenant: str, dataset: str, version_id: int, design: Design) -> builds.BuildResult:
+        """Build in the calling thread, on its own connection (activation waits for its build)."""
+        with self._connect() as conn:
+            result = builds.build_version(conn, tenant=tenant, dataset=dataset, version_id=version_id, design=design)
+        log.info("build succeeded", extra={"dataset": dataset, "build_id": result.build_id,
+                                           "rows_received": result.rows_received, "for": "activation"})
+        return result
 
     def _run(self, n: int) -> None:
         last_maintenance = 0.0
