@@ -43,23 +43,29 @@ def version_detail(store: TenantStore, name: str, number: int) -> dict:
     }
 
 
-def readable_build(store: TenantStore, name: str, number: int | None) -> tuple[VersionRecord, int]:
-    """The version to read and its completed build.
-
-    Without a version: the highest version with a completed build. 409 not_built if there is none.
-    """
+def version_to_read(store: TenantStore, name: str, number: int | None) -> VersionRecord:
+    """The version asked for, or else the highest version with a completed build (409 if none)."""
     if number is not None:
-        _, version = find_version(store, name, number)
-    else:
-        dataset = find_dataset(store, name)
-        version = store.latest_built_version(dataset) if dataset else None
-        if version is None:
-            raise conflict("not_built", "Not built",
-                           f"Dataset {name!r} has no built version yet. Start one with POST "
-                           f"/datasets/{name}/builds and wait for its job to succeed.")
+        return find_version(store, name, number)[1]
+    dataset = find_dataset(store, name)
+    version = store.latest_built_version(dataset) if dataset else None
+    if version is None:
+        raise conflict("not_built", "Not built",
+                       f"Dataset {name!r} has no built version yet. Start one with POST "
+                       f"/datasets/{name}/builds and wait for its job to succeed.")
+    return version
+
+
+def completed_build(store: TenantStore, name: str, version: VersionRecord) -> int:
     build_id = store.current_build(version)
     if build_id is None:
         raise conflict("not_built", "Not built",
                        f"Version {version.number} of {name!r} has not been built yet. Start a build with POST "
                        f"/datasets/{name}/builds and wait for its job to succeed.")
-    return version, build_id
+    return build_id
+
+
+def readable_build(store: TenantStore, name: str, number: int | None) -> tuple[VersionRecord, int]:
+    """The version to read and its completed build."""
+    version = version_to_read(store, name, number)
+    return version, completed_build(store, name, version)

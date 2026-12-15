@@ -53,3 +53,14 @@ class ApprovalIn(BaseModel):
 
 class BuildIn(BaseModel):
     version: StrictInt
+
+
+class JoinSide(BaseModel):
+    dataset: StrictStr
+    column: Meaning
+    version: StrictInt | None = None
+
+
+class JoinIn(BaseModel):
+    left: JoinSide
+    right: JoinSide
