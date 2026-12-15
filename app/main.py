@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.middleware import RequestContextMiddleware
-from app.api.routes import builds, datasets, suggestions
+from app.api.routes import builds, datasets, reading, suggestions
 from app.config import Settings
 from app.db.pool import open_pool
 from app.errors import install_error_handlers
@@ -37,6 +37,7 @@ def create_app(settings: Settings | None = None, tenant_keys: TenantKeys | None 
     app.include_router(suggestions.router)
     app.include_router(datasets.router)
     app.include_router(builds.router)
+    app.include_router(reading.router)
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:

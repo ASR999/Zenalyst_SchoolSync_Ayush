@@ -48,11 +48,11 @@ class VersionRecord:
         return {"version": self.number, "change_type": self.change_type, "created_at": self.created_at}
 
 
-_VERSIONS = """
+_VERSIONS = sql.SQL("""
     SELECT v.id, v.version, v.columns, v.change_type, v.created_at
     FROM registry.schema_versions v
     JOIN registry.datasets d ON d.id = v.dataset_id
-    WHERE v.dataset_id = %s AND d.tenant_id = %s"""
+    WHERE v.dataset_id = %s AND d.tenant_id = %s""")
 
 
 def _design_json(design: Design) -> Jsonb:
@@ -128,14 +128,14 @@ class TenantStore:
     # ------------------------------------------------------------------ versions
 
     def latest_version(self, dataset: Dataset) -> VersionRecord | None:
-        rows = self._versions(_VERSIONS + " ORDER BY v.version DESC LIMIT 1", [dataset.id, self.tenant])
+        rows = self._versions(_VERSIONS + sql.SQL(" ORDER BY v.version DESC LIMIT 1"), [dataset.id, self.tenant])
         return rows[0] if rows else None
 
     def list_versions(self, dataset: Dataset) -> list[VersionRecord]:
-        return self._versions(_VERSIONS + " ORDER BY v.version", [dataset.id, self.tenant])
+        return self._versions(_VERSIONS + sql.SQL(" ORDER BY v.version"), [dataset.id, self.tenant])
 
     def get_version(self, dataset: Dataset, number: int) -> VersionRecord | None:
-        rows = self._versions(_VERSIONS + " AND v.version = %s", [dataset.id, self.tenant, number])
+        rows = self._versions(_VERSIONS + sql.SQL(" AND v.version = %s"), [dataset.id, self.tenant, number])
         return rows[0] if rows else None
 
     def add_version(self, dataset: Dataset, design: Design, change_type: str, suggestion_id: UUID,
@@ -152,7 +152,7 @@ class TenantStore:
                   "suggestion": suggestion_id, "by": approved_by}).fetchone()
         return self._version(row)
 
-    def _versions(self, query: str, params: list) -> list[VersionRecord]:
+    def _versions(self, query: sql.Composable, params: list) -> list[VersionRecord]:
         with self.conn.cursor(row_factory=dict_row) as cur:
             return [self._version(r) for r in cur.execute(query, params).fetchall()]
 
@@ -160,6 +160,25 @@ class TenantStore:
     def _version(row: dict) -> VersionRecord:
         return VersionRecord(row["id"], row["version"], make_design(row["columns"]), row["change_type"],
                              row["created_at"])
+
+    # ------------------------------------------------------------------ builds
+
+    def current_build(self, version: VersionRecord) -> int | None:
+        """The build readers of this version use: the last one that completed."""
+        row = self.conn.execute("""
+            SELECT b.id FROM registry.builds b
+            JOIN registry.schema_versions v ON v.id = b.version_id
+            JOIN registry.datasets d ON d.id = v.dataset_id
+            WHERE b.version_id = %s AND b.status = 'current' AND d.tenant_id = %s
+        """, [version.id, self.tenant]).fetchone()
+        return row[0] if row else None
+
+    def latest_built_version(self, dataset: Dataset) -> VersionRecord | None:
+        """The highest version that has a completed build."""
+        rows = self._versions(_VERSIONS + sql.SQL("""
+            AND EXISTS (SELECT 1 FROM registry.builds b WHERE b.version_id = v.id AND b.status = 'current')
+            ORDER BY v.version DESC LIMIT 1"""), [dataset.id, self.tenant])
+        return rows[0] if rows else None
 
     # ------------------------------------------------------------------ build jobs
 
