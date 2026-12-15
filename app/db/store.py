@@ -160,3 +160,23 @@ class TenantStore:
     def _version(row: dict) -> VersionRecord:
         return VersionRecord(row["id"], row["version"], make_design(row["columns"]), row["change_type"],
                              row["created_at"])
+
+    # ------------------------------------------------------------------ build jobs
+
+    def create_job(self, dataset: Dataset, version: VersionRecord) -> UUID:
+        row = self.conn.execute("""
+            INSERT INTO registry.jobs (tenant_id, dataset_id, version_id, status)
+            VALUES (%s, %s, %s, 'queued') RETURNING id
+        """, [self.tenant, dataset.id, version.id]).fetchone()
+        return row[0]
+
+    def get_job(self, job_id: UUID) -> dict[str, Any] | None:
+        with self.conn.cursor(row_factory=dict_row) as cur:
+            return cur.execute("""
+                SELECT j.id::text AS job_id, d.name AS dataset, v.version, j.status,
+                       j.rows_received, j.rows_loaded, j.rows_rejected, j.error
+                FROM registry.jobs j
+                JOIN registry.datasets d ON d.id = j.dataset_id AND d.tenant_id = j.tenant_id
+                JOIN registry.schema_versions v ON v.id = j.version_id
+                WHERE j.id = %s AND j.tenant_id = %s
+            """, [job_id, self.tenant]).fetchone()

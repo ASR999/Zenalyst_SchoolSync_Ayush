@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
+from app.rules.design import make_design
 from tests.db.helpers import Client
 
 
@@ -84,3 +85,30 @@ def gv(app_client) -> Client:
 @pytest.fixture
 def sr(app_client) -> Client:
     return Client(app_client, "sunrise")
+
+
+@pytest.fixture
+def save_version(database_url: str):
+    """Save a design as the dataset's next version directly, skipping the checks.
+
+    For build tests that need data no approval would accept: builds must handle any saved version.
+    """
+    def save(tenant: str, dataset: str, columns: list[dict]) -> int:
+        design = [c.to_dict() for c in make_design(columns)]
+        with psycopg.connect(database_url, autocommit=True) as conn, conn.transaction():
+            conn.execute("INSERT INTO registry.datasets (tenant_id, name) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                         [tenant, dataset])
+            dataset_id = conn.execute("SELECT id FROM registry.datasets WHERE tenant_id = %s AND name = %s",
+                                      [tenant, dataset]).fetchone()[0]
+            suggestion = conn.execute("""
+                INSERT INTO registry.suggestions (tenant_id, dataset_id, submitted, columns, status, result)
+                VALUES (%s, %s, %s, %s, 'approved', '{}') RETURNING id
+            """, [tenant, dataset_id, Jsonb(design), Jsonb(design)]).fetchone()[0]
+            return conn.execute("""
+                INSERT INTO registry.schema_versions (dataset_id, version, columns, change_type, suggestion_id)
+                SELECT %s, coalesce(max(version), 0) + 1, %s, 'other', %s
+                FROM registry.schema_versions WHERE dataset_id = %s
+                RETURNING version
+            """, [dataset_id, Jsonb(design), suggestion, dataset_id]).fetchone()[0]
+
+    return save

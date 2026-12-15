@@ -1,6 +1,8 @@
 """Helpers for database and API tests."""
 from __future__ import annotations
 
+import time
+
 KEYS = {"green_valley": "gv_live_7f3a9c51e2", "sunrise": "sr_live_2b81d4a6f0"}
 
 
@@ -27,6 +29,25 @@ class Client:
         r = self.post(f"/suggestions/{suggestion_id}/approve", {"approved_by": "tests", "columns": columns or []})
         assert r.status_code == expect, r.text
         return r.json()
+
+    def start_build(self, dataset: str, version: int) -> str:
+        r = self.post(f"/datasets/{dataset}/builds", {"version": version})
+        assert r.status_code == 202, r.text
+        return r.json()["job_id"]
+
+    def wait(self, job_id: str, timeout: float = 60) -> dict:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            job = self.get(f"/jobs/{job_id}").json()
+            if job["status"] in ("succeeded", "failed"):
+                return job
+            time.sleep(0.05)
+        raise AssertionError(f"job {job_id} did not finish in {timeout}s")
+
+    def build(self, dataset: str, version: int) -> dict:
+        job = self.wait(self.start_build(dataset, version))
+        assert job["status"] == "succeeded", job
+        return job
 
 
 def col(name: str, meaning: str, typ: str = "text", empty: bool = False, pid: bool = False, **extra) -> dict:
